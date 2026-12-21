@@ -1,0 +1,51 @@
+name: Build Dima Furry TrollStore IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Unpack Xcode project
+        run: |
+          set -euo pipefail
+          unzip -q DimaFurry_iOS_GitHub_Actions.zip
+          cd DimaFurry_iOS
+          test -f DimaFurry.xcodeproj/project.pbxproj
+          test -f DimaFurry/Resources/index.html
+
+      - name: Build unsigned iOS app
+        working-directory: DimaFurry_iOS
+        run: |
+          set -euo pipefail
+          xcodebuild -project DimaFurry.xcodeproj -target DimaFurry -configuration Release -sdk iphoneos -derivedDataPath .build CODE_SIGNING_ALLOWED=NO build
+
+      - name: Package IPA for TrollStore
+        working-directory: DimaFurry_iOS
+        run: |
+          set -euo pipefail
+          APP=".build/Build/Products/Release-iphoneos/DimaFurry.app"
+          test -d "$APP"
+          STAGE="$RUNNER_TEMP/ipa-stage"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE/Payload"
+          cp -R "$APP" "$STAGE/Payload/DimaFurry.app"
+          (cd "$STAGE" && /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload "$GITHUB_WORKSPACE/DimaFurry_TrollStore.ipa")
+          test -s "$GITHUB_WORKSPACE/DimaFurry_TrollStore.ipa"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DimaFurry-TrollStore-IPA
+          path: DimaFurry_TrollStore.ipa
+          if-no-files-found: error
+          retention-days: 7
